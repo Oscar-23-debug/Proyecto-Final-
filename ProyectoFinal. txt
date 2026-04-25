@@ -1,0 +1,328 @@
+R1-C
+enable 
+conf ter
+hostname R1
+]ip domain-name itla 
+crypto key generate rsa
+1024
+ip ssh version 2
+username 20252266 secret Fe2024
+username opelegrino secret Fe2024
+line vty 0 4 
+transport input ssh 
+exit
+
+interface g0/0
+no shutdown 
+exit
+
+interface g0/0.300
+encapsulation dot1Q 300
+ip address 192.168.30.2 255.255.255.0 
+ip helper-address 192.168.32.1
+standby 1 ip 192.168.30.1
+standby 1 priority 90 
+standby 1 preempt
+no shutdown 
+exit
+
+interface g0/0.500
+encapsulation dot1Q 500
+ip address 192.168.50.2 255.255.255.0 
+ip helper-address 192.168.32.1
+standby 2 ip 192.168.50.1
+standby 2 priority 90 
+standby 2 preempt
+no shutdown 
+exit
+
+interface g0/0.999
+encapsulation dot1Q 999
+ip address 192.168.99.2 255.255.255.0 
+ip helper-address 192.168.32.1
+standby 3 priority 90 
+standby 3 ip 192.168.99.1
+standby 3 preempt
+no shutdown 
+exit
+
+interface g0/1 
+ip address 192.168.100.1 255.255.255.252
+no shutdown
+exit
+
+ip route 192.168.32.0 255.255.255.0 192.168.100.2
+ip route 192.168.100.4 255.255.255.252 192.168.100.2
+ip route 192.168.100.8 255.255.255.252 192.168.100.2
+end write memory
+
+enable: Entra al modo privilegiado (el de "ejecución").
+conf ter: Entra al modo de configuración global.
+hostname R1: Cambia el nombre del dispositivo a "R1".
+ip domain-name itla: Define un nombre de dominio, requisito indispensable para generar las llaves de cifrado.
+crypto key generate rsa (1024): Genera las llaves RSA necesarias para SSH. Se eligió un tamaño de 1024 bits para asegurar la compatibilidad y seguridad.
+ip ssh version 2: Fuerza el uso de la versión 2 de SSH, que es mucho más segura que la original.
+username [usuario] secret [clave]: Crea usuarios locales con contraseñas encriptadas para autenticarse.
+line vty 0 4: Entra a la configuración de las líneas virtuales (acceso remoto).
+transport input ssh: Crucial: Bloquea Telnet y solo permite conexiones vía SSH.
+interface g0/0.X: Crea una subinterfaz lógica dentro de la física.
+encapsulation dot1Q X: Indica al router que esa subinterfaz debe leer las etiquetas del protocolo 802.1Q correspondientes a la VLAN X.
+ip address: Asigna la IP física de esa subinterfaz en la red.
+ip helper-address 192.168.32.1: Reenvía las solicitudes de DHCP de los clientes hacia un servidor que está en una red distinta (la 192.168.32.1).
+standby [grupo] ip [IP_Virtual]: Define la IP que verán las computadoras como su "Default Gateway". No es la IP física del router, sino una compartida.
+standby [grupo] priority 90: Define la prioridad de este router. El valor por defecto es 100; al ponerle 90, este router está configurado para ser el secundario (backup) si el otro tiene la prioridad estándar o superior.
+standby [grupo] preempt: Permite que el router recupere su rol si se reinicia y tiene mejor prioridad que el actual.
+ip route [Red_Destino] [Máscara] [Siguiente_Salto]:
+Para llegar a la red del servidor DHCP (192.168.32.0) y otras redes administrativas, el tráfico debe enviarse a la IP 192.168.100.2.
+interface g0/1: Es la interfaz de salida hacia el siguiente router o enlace WAN, configurada con una máscara /30 (típica de enlaces punto a punto).
+interface g0/1 (GigabitEthernet): Se conecta directamente con el R1 (IP 192.168.100.1). Es un enlace punto a punto con máscara /30.
+interface s0/0/0 y s0/0/1 (Seriales): Son conexiones de larga distancia (WAN).
+
+R2-C
+
+enable 
+conf ter
+hostname R2
+
+ip domain-name itla 
+crypto key general rsa
+1024
+ip ssh version 2
+username 20252266 secret Fe2024
+username opelegrino secret Fe2024
+line vty 0 4 
+transport imput ssh 
+exit
+
+interface g0/1
+ip address 192.168.100.2 255.255.255.252
+no shutdown
+
+interface s0/0/0
+ip address 192.168.100.10 255.255.255.252
+no shutdown
+
+interface s0/0/1
+ip address 192.168.100.6 255.255.255.252
+no shutdown
+
+ip route 192.168.32.0 255.255.255.0 192.168.100.5
+ip route 192.168.30.0 255.255.255.0 192.168.100.1
+ip route 192.168.50.0 255.255.255.0 192.168.100.1
+ip route 192.168.99.0 255.255.255.0 192.168.100.1
+ip route 192.168.100.4 255.255.255.252 192.168.100.5
+ip route 192.168.100.8 255.255.255.252 192.168.100.9 
+
+end 
+write memory
+
+s0/0/0 apunta hacia la red donde está la IP 192.168.100.9.
+s0/0/1 apunta hacia la red donde está la IP 192.168.100.5.
+Hacia R1 (VLANs del usuario):
+Para llegar a las redes 192.168.30.0, .50.0 y .99.0 (las que configuraste en R1 con subinterfaces), R2 envía el tráfico a la IP 192.168.100.1 (la interfaz g0/1 de R1).
+Hacia el Servidor DHCP y otras redes:
+Para llegar a la red 192.168.32.0 (donde suele estar el servidor), envía el tráfico por la serial hacia 192.168.100.5.
+Enlaces de interconexión:
+Las rutas hacia las redes /30 (100.4 y 100.8) sirven para que R2 conozca los caminos entre los otros routers de la topología.
+
+
+R3-C
+enable 
+conf ter
+hostname R3
+
+ip domain-name itla 
+crypto key general rsa
+1024
+ip ssh version 2
+username 20252266 secret Fe2024
+username opelegrino secret Fe2024
+line vty 0 4 
+transport imput ssh 
+exit
+
+ip dhcp exclude-address 192.168.30.1 192.168.30.10
+ip dhcp exclude-address 192.168.50.1 192.168.50.10
+ip dhcp exclude-address 192.168.99.1 192.168.99.10
+ip dhcp exclude-address 192.168.32.1 192.168.32.10
+
+ip dhcp pool VLAN300
+network 192.168.30.0 255.255.255.0
+default-router 192.168.30.1
+dns-server 192.168.32.5
+exit
+
+ip dhcp pool VLAN500
+network 192.168.50.0 255.255.255.0
+default-router 192.168.50.1
+dns-server 192.168.32.5
+exit
+
+ip dhcp pool VLAN999
+network 192.168.99.0 255.255.255.0
+default-router 192.168.99.1
+dns-server 192.168.32.5
+exit
+
+interface g0/0
+ip address 192.168.32.1 255.255.255.0
+no shutdown
+exit
+
+interface s0/0/0
+ip address 192.168.100.5 255.255.255.252
+no shutdown
+exit
+
+ip route 192.168.30.0 255.255.255.0 192.168.100.6
+ip route 192.168.32.0 255.255.255.0 192.168.100.6
+ip route 192.168.99.0 255.255.255.0 192.168.100.6
+ip route 192.168.100.0 255.255.255.252 192.168.100.6
+ip route 192.168.100.4 255.255.255.252 192.168.100.6 
+ip route 192.168.100.8 255.255.255.252 192.168.100.6
+end 
+write memory
+
+ip dhcp exclude-address: Reserva un rango de direcciones para que el router no las entregue. Generalmente se hace para proteger las IPs de los propios routers (como la .1) o de servidores fijos.
+ip dhcp pool [Nombre]: Crea un "estanque" de direcciones para una red específica.
+network: Define el rango de IPs que se van a repartir.
+default-router: Indica a las PCs cuál es su puerta de enlace (en este caso, las IPs virtuales que configuraste en el HSRP de R1).
+dns-server: Le dice a las PCs a qué servidor consultar para navegar por nombres de dominio.
+interface g0/0: Tiene la IP 192.168.32.1. Esta es la red donde probablemente se encuentra el servidor DNS o recursos compartidos.
+interface s0/0/0: Es el enlace serial que conecta hacia el R2. Nota que usa la IP 192.168.100.5, que coincide con el "Siguiente Salto" que pusimos en la tabla de enrutamiento de R2.
+ip route ... 192.168.100.6: Todas las rutas apuntan a la interfaz del R2. R3 dice: "Si quieres llegar a cualquier VLAN (30, 50, 99) o a cualquier otro enlace de la red, envíalo a través de R2".
+crypto key general rsa: El comando correcto es generate.
+transport imput ssh: El comando correcto es input.
+
+R4-C
+enable 
+conf ter
+hostname R4
+
+ip domain-name itla 
+crypto key general rsa
+1024
+ip ssh version 2
+username 20252266 secret Fe2024
+username opelegrino secret Fe2024
+line vty 0 4 
+transport imput ssh 
+exit
+
+interface g0/1
+no shutdown 
+exit
+
+interface g0/1.300
+encapsulation dot1Q 300
+ip address 192.168.30.3 255.255.255.0
+ip helper-address 192.168.32.1
+standby 1 ip 192.168.30.1
+standby 1 priority 110
+standby 1 preempt
+no shutdown
+
+interface g0/1.500
+encapsulation dot1Q 500
+ip address 192.168.50.3 255.255.255.0
+ip helper-address 192.168.32.1
+standby 2 ip 192.168.50.1
+standby 2 priority 110
+standby 2 preempt
+no shutdown
+
+interface g0/1.999
+encapsulation dot1Q 999
+ip address 192.168.99.3 255.255.255.0
+ip helper-address 192.168.32.1
+standby 3 ip 192.168.99.1
+standby 3 priority 110
+standby 3 preempt
+no shutdown
+exit
+
+interface s0/0/0
+ip address 192.168.100.9 255.255.255.252
+no shutdwon
+exit
+
+ip route 192.168.32.0 255.255.255.0 168.100.10
+ip route 192.168.100.0 255.255.255.255 168.100.10
+ip route 192.168.100.4 255.255.255.255 168.100.10
+
+end 
+write memory
+
+standby [grupo] priority 110: Como el valor por defecto es 100, al poner 110, R4 se convierte automáticamente en el Router Activo. Él será quien procese todo el tráfico de los usuarios mientras esté encendido.
+standby [grupo] ip [IP_Virtual]: R4 y R1 comparten la misma IP virtual (ej. .30.1). Los hosts apuntan a esta IP, y R4 es quien responde.
+standby [grupo] preempt: Si R4 se apaga y vuelve a encender, este comando obliga a R1 a devolverle el control, ya que R4 tiene la prioridad 
+encapsulation dot1Q [VLAN]: Define qué etiqueta de VLAN debe procesar cada subinterfaz.
+ip address 192.168.X.3: Nota que R1 tiene la IP .2 y R4 tiene la .3. Ambas son IPs físicas diferentes, pero ambas sirven a la misma IP virtual (.1).
+ip helper-address 192.168.32.1: Al igual que en R1, este comando le dice al router: "Si escuchas una petición de IP (DHCP), envíala a R3 (192.168.32.1)".
+interface s0/0/0: Se conecta a R2 usando la IP 192.168.100.9.
+ip route 192.168.32.0 255.255.255.0 168.100.10: Envía el tráfico hacia la red de servicios (donde está el DHCP) a través de la IP de R2.
+crypto key general rsa: Debe ser generate.
+transport imput ssh: Debe ser input.
+no shutdwon: Te falta una "o" en shutdown.
+Máscaras en rutas: Pusiste 255.255.255.255 para las redes 100.0 y 100.4. Esa máscara se usa para un solo host. Si son enlaces punto a punto, deberías usar 255.255.255.252.
+
+sw-1 
+enable 
+conf ter
+hostname sw-1
+
+ip domain-name itla 
+crypto key general rsa
+1024
+ip ssh version 2
+username 20252266 secret Fe2024
+username opelegrino secret Fe2024
+line vty 0 4 
+transport imput ssh 
+exit
+
+vlna 300
+name Estudiantes
+exit
+
+vlan 500
+name Academico
+exit
+
+vlan 999
+name Native-Administrativa
+exit
+
+spanning-tree vlan 300 priority 4096
+spanning-tree vlan 500 priority 4096
+spanning-tree vlan 999 priority 4096
+
+interface g0/2
+switchport mode trunk
+switchport trunk native vlan 999
+switchport trunk allowed vlan 300,500,999
+np shutdown
+exit
+
+interface range fa0/23-24
+switchport mode trunk
+switchport trunk native vlan 999
+switchport trunk allowed vlan 300,500,999
+no shutdown
+exit
+
+vlan [ID]: Crea la base de datos de VLANs en el switch. Has definido tres segmentos: Estudiantes (300), Académico (500) y Administrativa (999).
+name [Nombre]: Simplemente etiqueta la VLAN para que sea fácil de identificar en la administración.
+spanning-tree vlan X priority 4096: Al asignar la prioridad 4096 (que es el valor más bajo posible después del 0), estás forzando a que sw-1 sea el Root Bridge (el puente raíz) para todas esas VLANs.
+interface g0/2 y range fa0/23-24:
+switchport mode trunk: Activa el encapsulamiento para transportar múltiples VLANs.
+switchport trunk native vlan 999: Cambia la VLAN nativa de la 1 (por defecto) a la 999. Esto es una medida de seguridad para evitar ataques de salto de VLAN (VLAN hopping).
+switchport trunk allowed vlan 300,500,999: Por seguridad, solo permites el paso de estas tres VLANs, bloqueando cualquier otra que no esté autorizada.
+SSH v2 configurado a 1024 bits.
+Usuarios locales con contraseñas encriptadas (secret).
+transport input ssh: Obliga a que cualquier gestión del switch sea cifrada.
+vlna 300: Debe ser vlan 300.
+crypto key general rsa: Debe ser generate.
+transport imput ssh: Debe ser input.
+np shutdown: En la interfaz g0/2 pusiste np, debe ser no shutdown.
+
